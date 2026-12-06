@@ -1,0 +1,28 @@
+# secrets
+.env
+*.env
+
+# run outputs / local working files
+results/
+*.runs.tsv
+runs.tsv
+*.part
+*.log
+*.xlsx
+!examples/*.xlsx
+~$*
+*.tmp.xlsx
+
+# genomes are not tracked
+*.fna
+*.fa
+*.fasta
+*.fsa
+
+# python
+__pycache__/
+*.pyc
+.venv/
+
+# OS
+.DS_Store

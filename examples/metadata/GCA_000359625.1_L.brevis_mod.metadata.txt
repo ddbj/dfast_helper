@@ -1,0 +1,38 @@
+bioproject	PRJDB99999
+biosample	SAMD99999901
+sra	
+locus_tag_prefix	LBDMY
+submitter	Yamada,T.; Suzuki,H.
+consrtm	
+contact	Taro Yamada
+email	taro.yamada@example.org
+url	
+institute	Example University
+department	Department of Microbiology
+country	Japan
+state	Shizuoka
+city	Mishima
+street	Yata 1111
+zip	411-8540
+reference	Draft genome sequence of Levilactobacillus brevis strain DUMMY-LB1
+author	Yamada,T.; Suzuki,H.
+ref_consrtm	
+status	Unpublished
+year	
+journal	
+volume	
+start_page	
+end_page	
+hold_date	20271231
+comment	
+assembly_method	SPAdes v. 3.15.5
+sequencing_technology	Illumina MiSeq
+genome_coverage	100x
+organism	Levilactobacillus brevis
+strain	DUMMY-LB1
+culture_collection	
+collection_date	2026-05-23
+geo_loc_name	Japan:Shizuoka, Mishima
+isolation_source	fermented food
+host	
+source_note	
