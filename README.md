@@ -214,17 +214,23 @@ uv run dfast_batch.py run batch.xlsx --format ddbj --validate
 | `runs` | written by the script, one row per run (see above) |
 | `params` | DFAST Core parameters common to all runs (`parameter`, `value`, `type`, `choices`, ...) |
 | `settings` | `key` / `value` / `description`; `DFAST_TOKEN` holds the token for scripts (optional, see above) |
+| `Instructions` | what the sheets are and what the header colours and marks mean |
 
-Headers of the `genomes` sheet are marked (the marks are not part of the
-column name, so `file *` and `file` are the same column):
+Headers of the `genomes` sheet are coloured as in the DDBJ Excel files
+(BioSample, DRA) and also carry a mark, for readers who cannot tell the colours
+apart and for black-and-white printing. The marks are not part of the column
+name, so `file *` and `file` are the same column.
 
 | Mark | Colour | Columns |
 | --- | --- | --- |
-| `*` required | red | `file` |
-| `#` recommended | yellow | `organism`, `strain` (or `isolate` for a MAG), `locus_tag_prefix` |
-| `+` DDBJ | green | needed for a DDBJ submission, not to run DFAST: `bioproject`, `biosample`, `submitter`, `contact`, `email`, `institute`, `country`, `city`, `street`, `zip`, `reference`, `author`, `status`, `assembly_method`, `genome_coverage`, `sequencing_technology` |
-| `?` by kind | purple | needed for some kinds of genome (below): `project_type`, `seq_names`, `seq_types`, `seq_topologies`, `metagenome_source`, `environmental_sample` |
+| `*` required | orange | `file` |
+| `**` one of the pair | green | `strain` / `isolate`: DDBJ needs a `strain`, or an `isolate` for a MAG |
+| `#` recommended | yellow | `organism`, `locus_tag_prefix`, and what DDBJ needs (not needed to run DFAST): `bioproject`, `biosample`, `submitter`, `contact`, `email`, `institute`, `country`, `city`, `street`, `zip`, `reference`, `author`, `status`, `assembly_method`, `genome_coverage`, `sequencing_technology` |
+| (none) optional | blue | the rest, including the columns needed only for some kinds of genome (below): `project_type`, `seq_names`, `seq_types`, `seq_topologies`, `metagenome_source`, `environmental_sample` |
 
+The legend is in the rows above the header and in the `Instructions` sheet.
+Rows above the header whose first cell starts with `#` are not read, so they
+can be deleted; a workbook whose header is in row 1 also works.
 A cell turns red when the `project_type` of its row needs it and it is empty.
 
 Cells with fixed values have a dropdown (`project_type`, `status`,

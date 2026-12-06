@@ -8,20 +8,22 @@ Lists the genomes in an Excel workbook or a TSV file, uploads them, starts one D
 per genome, records each run (run ID and state) in the workbook and a runs TSV file, and
 downloads the results; also cancels, deletes, and checks the runs with ddbj-validator.
 
-The workbook has four sheets:
+The workbook has these sheets:
   genomes : input, one row per genome. `file` is the FASTA path (relative to the workbook).
             organism / strain / locus_tag_prefix go to the DFAST parameters, every other
             column is DDBJ metadata (sent as `metadata`, empty cells skipped).
-            Headers: `*` required (file), `#` recommended (organism, strain or isolate,
-            locus_tag_prefix), `+` needed for a DDBJ submission, `?` needed for some kinds
-            of genome (project_type: wgs, gnm, mag-wgs, mag); the marks are not part of the
-            column name. A column named after a DFAST Core parameter (e.g. fix_origin) sets
+            Headers, coloured as in the DDBJ Excel files: `*` required (file, orange), `**`
+            one of strain / isolate (green), `#` recommended (organism, locus_tag_prefix and
+            what DDBJ needs; yellow), no mark optional (blue); the marks are not part of the
+            column name. Rows above the header whose first cell starts with `#` (the legend)
+            are not read. A column named after a DFAST Core parameter (e.g. fix_origin) sets
             it for that genome. Choose another sheet of genomes with --sheet.
   params  : DFAST Core parameters common to every run (parameter | value | type | ...).
   runs    : written by this script, one row per submitted run (file, title, batch_name,
             run_id, state, submitted_at, updated_at, output, record_id, validator, message).
   settings: DFAST_TOKEN = the token for scripts from the DFAST web site (optional;
             key | value | description).
+  Instructions: what the sheets are and what the header colours and marks mean.
 
 In place of the workbook, submit / run take a TSV file of the genomes (.tsv) with the columns of the
 genomes sheet (`init genomes.tsv` makes one). Its parameters are the server's defaults, or the
@@ -129,7 +131,8 @@ CONDITIONAL = {
     "metagenome_source": "For mag and mag-wgs: DDBJ needs it, e.g. soil metagenome.",
     "environmental_sample": "For mag and mag-wgs: TRUE (filled in when empty).",
 }
-MARKS = " *#+?"  # stripped from the headers of the genomes sheet
+MARKS = " *#+?"  # stripped from the headers of the genomes sheet (+ and ? are of older workbooks)
+EITHER = {"strain", "isolate"}  # DDBJ needs one of them: strain, or isolate for a MAG
 # input rules of the genomes sheet (patterns of metadata_definition.tsv of DFAST Core and of the API)
 CHOICES = {  # dropdowns
     "project_type": ["wgs", "gnm", "mag-wgs", "mag"],
@@ -176,10 +179,21 @@ RULES = {  # column: (Excel formula for the cell x, message)
                                   f'{only_chars(f"LEFT({x},LEN({x})-1)", DIGITS, 8)})',
                         "Number followed by x, e.g. 100x."),
 }
-REQ_FILL = PatternFill("solid", fgColor="F8CBAD")
-REC_FILL = PatternFill("solid", fgColor="FFE699")
-DDBJ_FILL = PatternFill("solid", fgColor="C6EFCE")
-COND_FILL = PatternFill("solid", fgColor="E4DFEC")
+# header colours and marks, as in the DDBJ Excel files (BioSample, DRA; ddbj/ddbj-apps); the marks
+# are for readers who cannot tell the colours apart or print in black and white
+REQ_FILL = PatternFill("solid", fgColor="F8A764")     # * required: orange
+EITHER_FILL = PatternFill("solid", fgColor="08E218")  # ** one of strain / isolate: green
+REC_FILL = PatternFill("solid", fgColor="FFE699")     # # recommended: yellow
+OPT_FILL = PatternFill("solid", fgColor="9FD6FF")     # optional: blue
+LEGEND = [  # (mark, fill, label, description for the Instructions sheet)
+    ("*", REQ_FILL, "required", "Required to run DFAST: file."),
+    ("**", EITHER_FILL, "strain / isolate", "One of the pair is needed for a DDBJ submission: strain, "
+                                            "or isolate for a MAG (mag-wgs, mag)."),
+    ("#", REC_FILL, "recommended", "Recommended: organism and locus_tag_prefix, and the metadata that DDBJ "
+                                   "needs (not needed to run DFAST)."),
+    ("", OPT_FILL, "optional", "Optional, or needed only for some kinds of genome (project_type): "
+                               "empty cells that the kind needs turn red."),
+]
 MISSING_FILL = PatternFill("solid", fgColor="FFC7CE", bgColor="FFC7CE")  # conditional formatting
 # summary of a COMPLETE run (statistics.txt and dqc_outputs/dqc_result.json)
 SUMMARY_COLS = ["sequences", "total_length", "cds", "completeness", "contamination", "taxonomy", "qc_note"]
@@ -310,12 +324,12 @@ class Book:
         if sheet is None:
             sheet = self.sheet = "genomes" if "genomes" in self.wb.sheetnames else None
             if sheet is None:
-                self.ws, self.header, self.col = None, [], {}
+                self.ws, self.head, self.header, self.col = None, 1, [], {}
                 if "runs" not in self.wb.sheetnames:
                     add_runs_sheet(self.wb)
                 return
         if sheet not in self.wb.sheetnames:
-            others = [n for n in self.wb.sheetnames if n not in ("runs", "params", "settings")]
+            others = [n for n in self.wb.sheetnames if n not in ("runs", "params", "settings", "Instructions")]
             sys.exit(f"{path} has no sheet {sheet!r}; choose one with --sheet: {', '.join(others)}")
         self.ws = self.wb[sheet]
         self._read_header()
@@ -330,7 +344,9 @@ class Book:
             self._migrate()
 
     def _read_header(self):
-        self.header = [str(c.value).strip(MARKS) or None if c.value is not None else None for c in self.ws[1]]
+        self.head = legend_rows(self.ws) + 1  # the header row: below the legend, if any
+        self.header = [str(c.value).strip(MARKS) or None if c.value is not None else None
+                       for c in self.ws[self.head]]
         self.col = {h: i + 1 for i, h in enumerate(self.header) if h}
 
     def _migrate(self):
@@ -354,7 +370,7 @@ class Book:
         print(f"moved {n} run(s) from the genomes sheet to the runs sheet")
 
     def rows(self):
-        for r in range(2, self.ws.max_row + 1):
+        for r in range(self.head + 1, self.ws.max_row + 1):
             if self.get(r, "file"):
                 yield r
 
@@ -638,38 +654,59 @@ def read_metadata_file(p: Path):
     return d
 
 
+def header_kind(h):
+    """The mark of column h: * required, ** one of strain / isolate, # recommended, "" optional."""
+    return ("*" if h in REQUIRED else "**" if h in EITHER
+            else "#" if h in RECOMMENDED or h in DDBJ_REQUIRED else "")
+
+
 def header_label(h):
-    return (f"{h} *" if h in REQUIRED else f"{h} #" if h in RECOMMENDED
-            else f"{h} +" if h in DDBJ_REQUIRED else f"{h} ?" if h in CONDITIONAL else h)
+    return f"{h} {header_kind(h)}".strip()
+
+
+def legend_rows(ws):
+    """Rows of the legend above the header of a genomes sheet (their first cell starts with #)."""
+    n = 0
+    for (a, *_) in ws.iter_rows(max_col=1, values_only=True):
+        if not (isinstance(a, str) and a.startswith("#")):
+            break
+        n += 1
+    return n
 
 
 def add_genomes_sheet(wb, title, rows, extra=(), columns=GENOME_COLS, props=None):
-    """A genomes sheet with columns (+ extra columns, e.g. parameters) and one row per dict in rows.
-    props (fetch_schema) gives the choices of parameter columns."""
+    """A genomes sheet with columns (+ extra columns, e.g. parameters) and one row per dict in rows,
+    under a legend of the header colours and marks. props (fetch_schema) gives the choices of
+    parameter columns."""
     ws = wb.create_sheet(title)
     header = [*columns, *extra]
+    # legend: the first cell of each row starts with #, so that reading skips these rows
+    ws.append(["# Header colours and marks:", *(f"{m} {t}".strip() for m, _, t, _ in LEGEND)])
+    for i, (_, fill, *_) in enumerate(LEGEND, 2):
+        ws.cell(1, i).fill = fill
+    ws.append(["# Hover over a header for its description. A cell turns red when the project_type of "
+               "its row needs it. See the Instructions sheet."])
+    for r in (1, 2):
+        ws.cell(r, 1).font = Font(bold=True, color="C00000")
     ws.append([header_label(h) for h in header])
+    head = ws.max_row
     for row in rows:
         ws.append([row.get(h, "") for h in header])
-    last = max(ws.max_row, 200)
+    first, last = head + 1, max(ws.max_row, head + 200)
+    fills = {m: fill for m, fill, *_ in LEGEND}
     for i, h in enumerate(header, 1):
-        c = ws.cell(1, i)
-        c.font, c.fill = Font(bold=True), HEAD_FILL
-        if h in REQUIRED or h in RECOMMENDED:
-            c.fill = REQ_FILL if h in REQUIRED else REC_FILL
-            c.font = Font(bold=True, color="C00000" if h in REQUIRED else "000000")
-            c.comment = Comment(REQUIRED.get(h) or RECOMMENDED[h], "dfast_helper", width=300, height=90)
-        elif h in DDBJ_REQUIRED:
-            c.fill = DDBJ_FILL
-            c.comment = Comment("Needed for a DDBJ submission (not to run DFAST).", "dfast_helper",
-                                width=240, height=50)
-        elif h in CONDITIONAL:
-            c.fill = COND_FILL
-            c.comment = Comment(CONDITIONAL[h], "dfast_helper", width=300, height=90)
-        for r in range(2, last + 1):
+        c = ws.cell(head, i)
+        c.font, c.fill = Font(bold=True), fills[header_kind(h)]
+        note = (REQUIRED.get(h) or RECOMMENDED.get(h) or CONDITIONAL.get(h)
+                or ("Recommended. Needed for a DDBJ submission (not to run DFAST)." if h in DDBJ_REQUIRED else ""))
+        if h in EITHER:
+            note = "One of strain / isolate: DDBJ needs a strain, or an isolate for a MAG. " + note
+        if note:
+            c.comment = Comment(note, "dfast_helper", width=300, height=90)
+        for r in range(first, last + 1):
             ws.cell(r, i).number_format = "@"  # keep dates, zip codes, IDs as text
-        ws.column_dimensions[c.column_letter].width = 45 if h in ("file", "reference") else max(12, len(h) + 4)
-    col = {h: ws.cell(1, i).column_letter for i, h in enumerate(header, 1)}
+        ws.column_dimensions[c.column_letter].width = 45 if h in ("file", "reference") else max(12, len(h) + 5)
+    col = {h: ws.cell(head, i).column_letter for i, h in enumerate(header, 1)}
     # input rules: dropdowns for fixed values, formulas for patterns; other values are refused
     choices = dict(CHOICES)
     multi = {}  # arrays of fixed values, e.g. modules: comma-separated
@@ -682,33 +719,71 @@ def add_genomes_sheet(wb, title, rows, extra=(), columns=GENOME_COLS, props=None
             choices[h] = [str(x) for x in p["enum"]] if p["enum"] else ["TRUE", "FALSE"]
     for h, c in col.items():
         if h in multi:
-            dv = multi_rule(f"{c}2", multi[h])
+            dv = multi_rule(f"{c}{first}", multi[h])
         elif h in choices:
             dv = DataValidation(type="list", formula1='"' + ",".join(choices[h]) + '"', allow_blank=True,
                                 error="Choose one of: " + ", ".join(choices[h]))
         elif h in RULES:
             formula, msg = RULES[h]
-            dv = DataValidation(type="custom", formula1=formula(f"{c}2"), allow_blank=True, error=msg)
+            dv = DataValidation(type="custom", formula1=formula(f"{c}{first}"), allow_blank=True, error=msg)
         else:
             continue
         dv.showErrorMessage, dv.errorTitle = True, h
         ws.add_data_validation(dv)
-        dv.add(f"{c}2:{c}{last}")
+        dv.add(f"{c}{first}:{c}{last}")
+    ws.freeze_panes = f"B{first}"
     # red cells: needed for the project_type of the row but empty
     if "project_type" not in col:
-        ws.freeze_panes = "B2"
         return ws
     f, pt = col["file"], col["project_type"]
-    is_type = lambda types: "OR(" + ",".join(f'LOWER(${pt}2)="{t}"' for t in sorted(types)) + ")"
+    is_type = lambda types: "OR(" + ",".join(f'LOWER(${pt}{first})="{t}"' for t in sorted(types)) + ")"
     for h, types in [("seq_names", COMPLETE_TYPES), ("seq_types", COMPLETE_TYPES),
                      ("seq_topologies", COMPLETE_TYPES), ("isolate", MAG_TYPES), ("metagenome_source", MAG_TYPES)]:
         if h not in col:
             continue
         c = col[h]
-        ws.conditional_formatting.add(f"{c}2:{c}{last}", FormulaRule(
-            formula=[f"AND(LEN(${f}2)>0,{is_type(types)},LEN({c}2)=0)"], fill=MISSING_FILL))
-    ws.freeze_panes = "B2"
+        ws.conditional_formatting.add(f"{c}{first}:{c}{last}", FormulaRule(
+            formula=[f"AND(LEN(${f}{first})>0,{is_type(types)},LEN({c}{first})=0)"], fill=MISSING_FILL))
     return ws
+
+
+def add_instructions_sheet(wb):
+    """The Instructions sheet: what the sheets are and what the header colours and marks mean."""
+    wi = wb.create_sheet("Instructions")
+    wi.column_dimensions["A"].width, wi.column_dimensions["B"].width = 26, 110
+    bold = Font(bold=True)
+    lines = [
+        ("dfast_helper workbook", "Batch runs of DFAST Core on the DFAST REST API (dfast_batch.py)."),
+        None,
+        ("Sheets", None),
+        ("genomes", "Input: one row per genome. file is the FASTA file, as a path relative to the workbook. "
+                    "Other sheets of genomes may be added (choose one with --sheet)."),
+        ("runs", "Written by the script: one row per run."),
+        ("params", "DFAST Core parameters for every run."),
+        ("settings", "notification_email, DFAST_TOKEN (clear it before sharing the file)."),
+        None,
+        ("Header colours and marks", None),
+        *((f"{m} {t}".strip(), d) for m, _, t, d in LEGEND),
+        None,
+        ("Notes", None),
+        ("", "The marks are not part of the column names: 'file *' and 'file' are the same column."),
+        ("", "Rows whose first cell starts with # above the header are a legend, and are not read."),
+        ("", "A cell turns red when the project_type of its row needs it: seq_names, seq_types and "
+             "seq_topologies for gnm and mag; isolate and metagenome_source for mag-wgs and mag."),
+        ("", "Columns with a dropdown, and locus_tag_prefix, seq_types, seq_topologies, bioproject, biosample, "
+             "hold_date and genome_coverage, refuse other values. Excel checks only typed values: pasted "
+             "values are not checked; submit checks the genomes again."),
+        ("", "Hover over a header for its description."),
+    ]
+    for line in lines:
+        wi.append(list(line) if line else [])
+        if line and line[1] is None:
+            wi.cell(wi.max_row, 1).font = bold
+    first = next(r for r in range(1, wi.max_row + 1) if wi.cell(r, 1).value == "Header colours and marks") + 1
+    for r, (_, fill, *_) in enumerate(LEGEND, first):
+        wi.cell(r, 1).fill, wi.cell(r, 1).font = fill, bold
+    wi.cell(1, 1).font = Font(bold=True, size=14)
+    return wi
 
 
 def add_params_sheet(wb, props, req):
@@ -764,6 +839,7 @@ def new_workbook(request: Path | None, genome_sheets):
     add_runs_sheet(wb)
     wp = add_params_sheet(wb, props, req)
     add_settings_sheet(wb)
+    add_instructions_sheet(wb)
     return wb, wp.max_row - 1
 
 

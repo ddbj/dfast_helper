@@ -209,17 +209,22 @@ uv run dfast_batch.py run batch.xlsx --format ddbj --validate
 | `runs` | スクリプトが書き込む。1 行 1 ジョブ (前述) |
 | `params` | 全ジョブ共通の DFAST Core パラメータ (`parameter`、`value`、`type`、`choices` など) |
 | `settings` | `key` / `value` / `description`。`DFAST_TOKEN` にスクリプト用トークンを書けます (任意。前述) |
+| `Instructions` | シートの説明と、見出しの色と記号の意味 |
 
-`genomes` シートの見出しには記号が付いています (記号は列名に含まれないので、
-`file *` と `file` は同じ列です)。
+`genomes` シートの見出しは、DDBJ の BioSample や DRA の Excel と同じ意味の色で
+塗り分けています。色が見分けにくい人や白黒で印刷したときのために記号も付けています。
+記号は列名に含まれないので、`file *` と `file` は同じ列です。
 
 | 記号 | 色 | 列 |
 | --- | --- | --- |
-| `*` 必須 | 赤 | `file` |
-| `#` 推奨 | 黄 | `organism`、`strain` (MAG の場合は `isolate`)、`locus_tag_prefix` |
-| `+` DDBJ | 緑 | DFAST の実行には不要で、DDBJ 登録に必要: `bioproject`、`biosample`、`submitter`、`contact`、`email`、`institute`、`country`、`city`、`street`、`zip`、`reference`、`author`、`status`、`assembly_method`、`genome_coverage`、`sequencing_technology` |
-| `?` 種類による | 紫 | ゲノムの種類によって必要 (後述): `project_type`、`seq_names`、`seq_types`、`seq_topologies`、`metagenome_source`、`environmental_sample` |
+| `*` 必須 | 橙 | `file` |
+| `**` どちらか必須 | 緑 | `strain` / `isolate`: DDBJ 登録には `strain` (MAG の場合は `isolate`) が必要 |
+| `#` 推奨 | 黄 | `organism`、`locus_tag_prefix` と、DDBJ 登録に必要な項目 (DFAST の実行には不要): `bioproject`、`biosample`、`submitter`、`contact`、`email`、`institute`、`country`、`city`、`street`、`zip`、`reference`、`author`、`status`、`assembly_method`、`genome_coverage`、`sequencing_technology` |
+| (なし) 任意 | 青 | それ以外。ゲノムの種類によって必要な列 (後述) も含む: `project_type`、`seq_names`、`seq_types`、`seq_topologies`、`metagenome_source`、`environmental_sample` |
 
+凡例は見出しの上の行と `Instructions` シートにあります。見出しより上で、先頭のセルが
+`#` で始まる行は読み込まないので、削除してもかまいません。見出しが 1 行目にある
+ブックもそのまま使えます。
 その行の `project_type` で必要なセルが空だと、セルが赤くなります。
 
 決まった値しか使えない列 (`project_type`、`status`、`environmental_sample`、
